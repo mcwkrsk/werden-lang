@@ -1,0 +1,12 @@
+mode Expressive
+obs(capital_of);
+ask(nodes)
+
+mode Cognitive
+hyp(assert(paris:ENTITY, manual));
+relate(paris, france, capital_of);
+ask(contradictions);
+split_ctx(official_language)
+
+mode Executable
+act(write_rel, paris, france, capital_of)

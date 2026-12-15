@@ -1,0 +1,57 @@
+(* WERDEN v2 grammar — normative companion to werden-formal.tex. seq: lowest precedence, left-assoc. *)
+
+program      = { directive | definition | expr } ;
+directive    = "mode" mode ;
+mode         = "Expressive" | "Cognitive" | "Executable" ;
+definition   = "def" ident "(" [ params ] ")" "=" expr ;
+params       = ident { "," ident } ;
+
+expr         = primary { ";" primary } ;
+primary      = "(" expr ")"
+             | "seq" "(" expr ")"
+             | call ;
+call         = control | query | constructor ;
+arglist      = arg { "," arg } ;
+arg          = typed_id | call | ident | number | string ;
+typed_id     = ident ":" type_name ;
+
+(* control (bounded, deterministic) *)
+if_expr      = "if" "(" query "," expr "," expr ")" ;
+foreach_expr = "foreach" "(" ident "," query "," expr ")" ;
+call_expr    = "call" "(" ident { "," arg } ")" ;
+macro_expr   = "macro" "(" ident { "," arg } ")" ;
+cancel_expr  = "cancel_after" "(" number "," expr ")" ;
+tx_expr      = "begin_tx" "(" ")" | "commit_tx" "(" ")" ;
+
+(* WSR queries (deterministic order) *)
+query        = "exists" "(" typed_id ")"
+             | "select" "(" typed_id ")"
+             | "count" "(" query ")" ;
+typed_id     = ("node" | "status" | "type" | "rel") ":" ident ;
+
+(* constructors by effect grade *)
+obs_expr     = "obs" "(" relation ")" ;                         (* grade 0 *)
+ask_expr     = "ask" "(" (ident | query) ")" ;                  (* grade 0 *)
+rand_expr    = "rand" "(" ident { "," ident } ")" ;             (* grade 0, seeded *)
+hyp_expr     = "hyp" "(" assert_call ")" ;                      (* grade 1 *)
+assert_call  = "assert" "(" typed_id "," ident ")" ;
+relate_expr  = "relate" "(" ident "," ident "," relation ")" ;  (* grade 1 *)
+retract_expr = "retract_hyp" "(" ident ")" ;                    (* grade 1 *)
+ctx_expr     = ("split_ctx" | "merge_ctx") "(" ident ")" ;      (* grade 1 *)
+branch_expr  = "branch" "(" ident ")" ;                         (* grade 1 *)
+merge_expr   = "merge_alt" "(" ident ")" ;                      (* grade 1 *)
+compact_expr = "compact" "(" ")" ;                              (* grade 1 *)
+log_expr     = "log_payload" "(" ident { "," ident } ")" ;      (* grade 1 *)
+act_expr     = "act" "(" ident [ "," arg ] ")" ;                (* grade 2 *)
+revise_expr  = "commit_revision" "(" ident ")" ;                (* grade 2 *)
+grant_expr   = "grant" "(" ident "," number ")" ;               (* grade 2 *)
+
+ident        = ( letter | "_" ) { letter | digit | "_" } ;
+relation     = ident ;
+type_name    = "ENTITY" | "PROPERTY" | "RELATION" | "STATE" | "PROCESS"
+             | "EVENT" | "CONTEXT" | "CONDITION" | "GOAL" | "ACTION"
+             | "PROGRAM" | "HYPOTHESIS" | "ASSERTION" | "QUESTION" ;
+number       = digit { digit } ;
+string       = '"' { any_char - '"' } '"' ;
+letter       = "A".."Z" | "a".."z" ;
+digit        = "0".."9" ;

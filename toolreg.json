@@ -1,0 +1,250 @@
+{
+  "version": "toolreg.v2",
+  "tools": {
+    "write_rel": {
+      "pre": "оба узла существуют; типы стыкуются с отношением",
+      "post": "ребро присутствует со статусом conf; узел-источник подтверждён",
+      "perm": "core.write",
+      "cost": {
+        "steps": 2,
+        "tokens": 8,
+        "writes": 1
+      },
+      "idem_domain": "edge(u,v,r)",
+      "effect": {
+        "kind": "confirm_edge",
+        "arg_indices": [
+          0,
+          1,
+          2
+        ],
+        "promote": "source"
+      }
+    },
+    "register_node": {
+      "pre": "идентификатор свободен или существует как hyp",
+      "post": "узел присутствует со статусом conf и типом ENTITY",
+      "perm": "core.write",
+      "cost": {
+        "steps": 1,
+        "tokens": 4,
+        "writes": 1
+      },
+      "idem_domain": "node(id)",
+      "effect": {
+        "kind": "upsert_node",
+        "type": "ENTITY",
+        "status": "conf",
+        "arg_index": 0
+      }
+    },
+    "route_packet": {
+      "pre": "пакет принят валидатором SIP; маршрут зарегистрирован",
+      "post": "пакет в pending как routed; журнал содержит verdict=ACCEPT",
+      "perm": "sip.route",
+      "cost": {
+        "steps": 1,
+        "tokens": 6,
+        "writes": 1
+      },
+      "idem_domain": "packet(msg_id)",
+      "effect": {
+        "kind": "sip_packet",
+        "to": "routed",
+        "arg_index": 0
+      }
+    },
+    "reject_packet": {
+      "pre": "пакет разобран; код отказа из закрытого множества E",
+      "post": "пакет в pending как rejected; журнал содержит код отказа",
+      "perm": "sip.route",
+      "cost": {
+        "steps": 1,
+        "tokens": 6,
+        "writes": 1
+      },
+      "idem_domain": "packet(msg_id)+code",
+      "effect": {
+        "kind": "sip_packet",
+        "to": "rejected",
+        "arg_index": 0,
+        "verdict_arg": 1
+      }
+    },
+    "commit_verdict": {
+      "pre": "пакет routed; mandates schema compatible",
+      "post": "verdict записан; пакет committed",
+      "perm": "sip.commit",
+      "cost": {
+        "steps": 1,
+        "tokens": 6,
+        "writes": 1
+      },
+      "idem_domain": "packet(msg_id)+verdict",
+      "effect": {
+        "kind": "sip_packet",
+        "to": "committed",
+        "require": "routed",
+        "arg_index": 0,
+        "verdict_arg": 1
+      }
+    },
+    "register_candidate": {
+      "pre": "источник зарегистрирован как кандидатный адаптер",
+      "post": "узел присутствует только как hyp с внешним prov",
+      "perm": "core.write",
+      "cost": {
+        "steps": 1,
+        "tokens": 6,
+        "writes": 1
+      },
+      "idem_domain": "candidate(source,id)",
+      "effect": {
+        "kind": "upsert_node",
+        "type": "ENTITY",
+        "status": "hyp",
+        "arg_index": 0
+      }
+    },
+    "commit_revision": {
+      "pre": "контракт revise: S непусто, dS!=0, hard=true, delta<порога, holdout пройден",
+      "post": "ключ заменён; explanation записан; прежняя версия сохранена",
+      "perm": "core.revise",
+      "cost": {
+        "steps": 3,
+        "tokens": 16,
+        "writes": 1
+      },
+      "idem_domain": "revision(cand_id)",
+      "effect": {
+        "kind": "revise_contract",
+        "arg_index": 0
+      }
+    },
+    "migrate_schema": {
+      "pre": "зарегистрированная миграция from->to; defect миграции = 0",
+      "post": "поля схемы мигрированы; журнал содержит migration record",
+      "perm": "sip.meta",
+      "cost": {
+        "steps": 3,
+        "tokens": 12,
+        "writes": 1
+      },
+      "idem_domain": "migration(from,to)",
+      "effect": {
+        "kind": "migrate",
+        "arg_index": 0
+      }
+    },
+    "publish_schema": {
+      "pre": "defect=0 в песочнице; meta_perm=true",
+      "post": "активная схема заменена на новую версию",
+      "perm": "sip.meta",
+      "cost": {
+        "steps": 3,
+        "tokens": 12,
+        "writes": 1
+      },
+      "idem_domain": "schema(version)",
+      "effect": {
+        "kind": "set_schema",
+        "default": "SIP.v2",
+        "arg_index": 0
+      }
+    }
+  },
+  "migrations": {
+    "SIP.v1->SIP.v2": [
+      {
+        "op": "add_field",
+        "table": "packet",
+        "field": "schema"
+      }
+    ],
+    "SIP.v2->SIP.v3": [
+      {
+        "op": "add_field",
+        "table": "packet",
+        "field": "verdict"
+      },
+      {
+        "op": "rename_field",
+        "table": "packet",
+        "from": "msg_id",
+        "to": "id"
+      }
+    ],
+    "SIP.v3->SIP.v4": [
+      {
+        "op": "add_relation",
+        "relation": "capital_of",
+        "from": "ENTITY",
+        "to": "ENTITY"
+      },
+      {
+        "op": "rename_relation",
+        "from": "located_in",
+        "to": "in_state"
+      },
+      {
+        "op": "rename_type",
+        "from": "STATE",
+        "to": "REGION"
+      },
+      {
+        "op": "set_field_type",
+        "table": "packet",
+        "field": "schema",
+        "type": "string"
+      },
+      {
+        "op": "drop_field",
+        "table": "packet",
+        "field": "verdict"
+      }
+    ],
+    "SIP.v4->SIP.v5": [
+      {
+        "op": "split_node",
+        "node": "europe",
+        "into": [
+          "europe_west",
+          "europe_east"
+        ]
+      }
+    ],
+    "SIP.v5->SIP.v6": [
+      {
+        "op": "merge_nodes",
+        "into": "europe",
+        "from": [
+          "europe_west",
+          "europe_east"
+        ]
+      },
+      {
+        "op": "set_edge_status",
+        "relation": "capital_of",
+        "from": "hyp",
+        "to": "conf"
+      }
+    ]
+  },
+  "profiles": {
+    "demo": {
+      "steps": 100,
+      "tokens": 1000,
+      "writes": 50
+    },
+    "strict": {
+      "steps": 10,
+      "tokens": 200,
+      "writes": 5
+    },
+    "batch": {
+      "steps": 10000,
+      "tokens": 100000,
+      "writes": 1000
+    }
+  }
+}

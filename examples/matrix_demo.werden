@@ -1,0 +1,11 @@
+// Matrix demo scenario: real events only (no simulated cognition claims).
+mode Cognitive
+hyp(assert(neo:ENTITY, manual));
+hyp(assert(matrix:ENTITY, manual));
+hyp(assert(agent:ENTITY, manual));
+relate(neo, matrix, knows);
+relate(agent, neo, observes);
+split_ctx(scenario)
+
+mode Expressive
+select_obj(neo)

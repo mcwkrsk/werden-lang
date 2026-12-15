@@ -1,0 +1,10 @@
+mode Expressive
+obs(packet);
+ask(schema_status)
+
+mode Cognitive
+split_ctx(schema_version);
+ask(defect)
+
+mode Executable
+act(publish_schema)

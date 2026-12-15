@@ -1,0 +1,15 @@
+// Full-grammar exercise: parentheses, retract, merge_ctx, tools, idempotency.
+mode Cognitive
+hyp(assert(lyon:ENTITY, manual));
+relate(lyon, france, capital_of);
+retract_hyp(lyon);
+merge_ctx(official_language);
+hyp(assert(paris:ENTITY, manual));
+relate(paris, france, capital_of)
+
+mode Executable
+seq(act(register_node, paris); act(write_rel, paris, france, capital_of));
+act(write_rel, paris, france, capital_of);
+act(route_packet, pkt1);
+act(reject_packet, pkt2);
+act(commit_verdict, pkt1)

@@ -1,0 +1,401 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{mathspec}
+\setmainfont{Times New Roman}
+\setmathfont(Latin,Digits){Times New Roman}
+\setmathfont(Greek,Digits){Times New Roman}
+\usepackage[russian]{babel}
+
+\usepackage{geometry}
+\geometry{a4paper,left=2.6cm,right=2.4cm,top=2.25cm,bottom=2.2cm}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage{setspace}
+\usepackage{hyperref}
+
+\definecolor{accent}{RGB}{35,64,90}
+\hypersetup{unicode,hidelinks,pdftitle={WERDEN: формализация},pdfauthor={Шефер Александр Ингвар}}
+\setstretch{1.08}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\setlength{\emergencystretch}{2.5em}
+
+\titleformat{\section}[block]{\normalfont\bfseries\color{accent}\fontsize{12}{14}\selectfont}{}{0pt}{}
+\titlespacing*{\section}{0pt}{12pt}{3pt}
+\titleformat{\subsection}[block]{\normalfont\bfseries\fontsize{10.5}{13}\selectfont}{}{0pt}{}
+\titlespacing*{\subsection}{0pt}{9pt}{2pt}
+
+\newtheoremstyle{compact}{7pt}{5pt}{\normalfont}{}{\bfseries}{.}{5pt}{}
+\theoremstyle{compact}
+\newtheorem{thm}{Теорема}
+\newtheorem{defn}{Определение}
+\newtheorem*{rem}{Замечание}
+\renewcommand{\proofname}{Доказательство}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[C]{\fontsize{8.5}{10}\selectfont\color{accent}\thepage}
+
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcommand{\eval}{\operatorname{eval}}
+\newcommand{\grade}{\operatorname{grade}}
+\newcommand{\wt}{\vdash}
+\newcommand{\supp}{\operatorname{supp}}
+
+\begin{document}
+
+\begin{center}
+{\color{accent}\rule{\linewidth}{1.2pt}}\par\vspace{7pt}
+{\bfseries\fontsize{18}{21}\selectfont WERDEN\par}
+\vspace{2pt}
+{\color{accent}\fontsize{12.5}{15}\selectfont Формальная спецификация\par}
+\vspace{7pt}
+{\itshape\fontsize{10.5}{13}\selectfont Синтаксис, типы, семантика, режимы, исполнение и матричная поверхность\par}
+\vspace{5pt}
+{\fontsize{9}{11}\selectfont Отдельный документ \textperiodcentered\ 14 декабря 2026 \textperiodcentered\ Александр Ингвар Шефер\par}
+\vspace{7pt}
+{\color{accent}\rule{\linewidth}{0.5pt}}
+\end{center}
+
+\vspace{-2pt}
+{\fontsize{9.5}{12.5}\selectfont
+Формализуются программа как поток типизированных актов над состоянием, режимы допустимого эффекта,
+транзакционное исполнение и интерфейс как реальность. Концептуальный очерк --- в отдельном
+документе \textit{werden.pdf}; здесь только определения и выводы.\par}
+
+\section{Объекты}
+
+\begin{defn}[алфавиты и типы]
+Зафиксированы конечные множества: токены $\mathrm{Tok}$; типы
+\[
+\begin{aligned}
+\mathrm{Types}=\{&\mathrm{ENTITY},\mathrm{PROPERTY},\mathrm{RELATION},\mathrm{STATE},\mathrm{PROCESS},\\
+&\mathrm{EVENT},\mathrm{CONTEXT},\mathrm{CONDITION},\mathrm{GOAL},\mathrm{ACTION},\\
+&\mathrm{PROGRAM},\mathrm{HYPOTHESIS},\mathrm{ASSERTION},\mathrm{QUESTION}\};
+\end{aligned}
+\]
+отношения
+$\mathrm{Rel}\subseteq\mathrm{Types}\times\mathrm{Types}\times\mathrm{Name}$ с заданными
+$\mathrm{dom}\,r$, $\mathrm{cod}\,r$; контексты $\mathrm{Ctx}$; действия $\mathcal A$ с объявленными
+$\mathrm{Pre}_a,\mathrm{Trans}_a,\mathrm{Post}_a$.
+\end{defn}
+
+\begin{defn}[состояние]
+Состояние WERDEN есть
+\[
+\Sigma=(G,k,H,\widehat T,x,p,\Lambda).
+\]
+$G=(V,(B_r)_{r\in\mathrm{Rel}},\tau,\mathrm{ctx},\mathrm{st},\operatorname{prov})$ --- граф WSR:
+узлы, бинарные матрицы отношений, тип, контекст, статус $\mathrm{st}\in\{\mathrm{conf},\mathrm{hyp}\}$
+и происхождение каждого узла и ребра. Подграф $\mathrm{conf}$ --- подтверждённое ядро.
+$k,H$ --- ключ и иерархия Core; $\widehat T$ --- модель мира; $x\in[0,1]^V$ --- активация;
+$p\in\{0,1\}^{\mathcal A}$ --- эффективная маска прав; $\Lambda$ --- только добавляемый журнал попыток.
+Журнал в откат не входит: откатывается состояние, а не история попыток.
+\end{defn}
+
+Режимы упорядочены по допустимому эффекту: $\mathrm E<\mathrm C<\mathrm X$
+(Expressive, Cognitive, Executable).
+
+\subsection{Синтаксис}
+
+\[
+\begin{aligned}
+E &::= \mathrm{obs}(r)\mid\mathrm{ask}(q)\mid\mathrm{seq}(E;E),\\
+C &::= E\mid\mathrm{hyp}(\mathrm{assert}(v{:}\tau,\phi))\mid\mathrm{relate}(u,v,r)
+      \mid\mathrm{retract\_hyp}(id)\\
+  &\qquad{}\mid\mathrm{split\_ctx}(c)\mid\mathrm{merge\_ctx}(c)\mid\mathrm{seq}(C;C),\\
+X &::= C\mid\mathrm{act}(a)\mid\mathrm{seq}(X;X).
+\end{aligned}
+\]
+Градус эффекта:
+\[
+\begin{aligned}
+\grade(\mathrm{obs})=\grade(\mathrm{ask})&=0,\\
+\grade(\mathrm{hyp})=\grade(\mathrm{relate})=\grade(\mathrm{retract\_hyp})
+&=\grade(\mathrm{split\_ctx})=\grade(\mathrm{merge\_ctx})=1,
+\end{aligned}
+\]
+\[
+\grade(\mathrm{act})=2,\qquad
+\grade(\mathrm{seq}(e_1;e_2))=\max(\grade e_1,\grade e_2).
+\]
+Выражение допустимо в режиме $m$, если его градус не превосходит градуса режима.
+
+\subsection{Типизация}
+
+Суждение $\Gamma\wt e:\tau\,!g$ читается: в контексте $\Gamma$ выражение $e$ имеет сорт $\tau$ и градус $g$.
+Основные правила:
+
+\begin{center}
+\fontsize{9.2}{11.5}\selectfont
+\begin{tabularx}{\linewidth}{@{}l@{\hspace{8pt}}l@{\hspace{8pt}}L@{}}
+\toprule
+Правило & Условие & Сорт и эффект \\
+\midrule
+$\mathrm{obs}(r)$ & $r\in\mathrm{Rel}$ & $\mathrm{Out}!0$ \\
+$\mathrm{ask}(q)$ & $q:\mathrm{Query}$ & $\mathrm{Out}!0$ \\
+$\mathrm{hyp}(\mathrm{assert}(v{:}\tau,\phi))$ & $\tau\in\mathrm{Types}$, есть $\operatorname{prov}$ & $\mathrm{Hyp}!1$ \\
+$\mathrm{relate}(u,v,r)$ & $\tau(u)=\mathrm{dom}\,r$, $\tau(v)=\mathrm{cod}\,r$ & $\mathrm{Hyp}!1$ \\
+$\mathrm{retract\_hyp}(id)$ & $\mathrm{st}(id)=\mathrm{hyp}$ & $\mathrm{Hyp}!1$ \\
+$\mathrm{split\_ctx}(c)$ / $\mathrm{merge\_ctx}(c)$ & $c\in\mathrm{Ctx}$ & $\mathrm{Proposal}!1$ \\
+$\mathrm{act}(a)$ & объявлены $\mathrm{Pre}_a,\mathrm{Trans}_a,\mathrm{Post}_a$ & $\mathrm{Action}!2$ \\
+$\mathrm{seq}(e_1;e_2)$ & выход $e_1$ стыкуется со входом $e_2$ & сорт $e_2$, градус max \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+Непроверяемое по типам выражение не доходит до семантики: ошибка типизации влечёт отказ до исполнения.
+
+\section{Семантика}
+
+Семантика есть частичный оператор $\eval(e):\Sigma\rightharpoonup\Sigma\times\mathrm{Out}$.
+Неопределённость и ошибка различаются: неопределённость --- нет продолжения, ошибка --- есть код
+и запись в журнал при неизменённом состоянии.
+
+\begin{defn}[клаузы]
+\begin{enumerate}[leftmargin=*,itemsep=1pt,topsep=2pt]
+\item $\eval(\mathrm{obs}(r))(\Sigma)=(\Sigma,(B_r,x))$; $\eval(\mathrm{ask}(q))(\Sigma)=(\Sigma,\mathrm{answer}(q,\Sigma))$.
+\item $\eval(\mathrm{hyp}(\mathrm{assert}(v{:}\tau,\phi)))(\Sigma)$ добавляет узел $v$ со статусом $\mathrm{hyp}$
+      и заданным $\operatorname{prov}$; при занятом идентификаторе --- ошибка без записи.
+\item $\eval(\mathrm{relate}(u,v,r))(\Sigma)$ в Cognitive добавляет ребро только со статусом $\mathrm{hyp}$.
+      Прямое confirmed-ребро вне пересмотра ключа запрещено типом эффекта.
+\item $\eval(\mathrm{retract\_hyp}(id))(\Sigma)$ снимает гипотезу; confirmed-объект ею не снимается.
+\item $\eval(\mathrm{split\_ctx}(c))(\Sigma)$ пишет предложение разрезания контекста в $\Lambda$ и pending-множество;
+      подтверждённое $H$ не меняет.
+\item $\eval(\mathrm{act}(a))(\Sigma)$: если $p_a=0$ или $\mathrm{Pre}_a(\Sigma)$ ложно, результат --- ошибка без записи.
+      Иначе $\Sigma_1=\mathrm{Trans}_a(\Sigma)$; если $\mathrm{Post}_a(\Sigma_1)$, результат $(\Sigma_1,\mathrm{ok})$,
+      иначе откат к $\Sigma$ и код ошибки.
+\item $\eval(\mathrm{seq}(e_1;e_2))$ есть композиция $\eval(e_2)\circ\eval(e_1)$ как транзакция:
+      ошибка любого шага откатывает состояние к входу всего $\mathrm{seq}$; записи $\Lambda$ сохраняются.
+\end{enumerate}
+\end{defn}
+
+\subsection{Диалектические макросы}
+
+Пять ступеней статьи суть макросы над примитивами, а не дополнительные примитивы языка:
+
+\begin{center}
+\fontsize{9.2}{11.5}\selectfont
+\begin{tabularx}{\linewidth}{@{}l@{\hspace{8pt}}L@{}}
+\toprule
+Макрос & Развёртывание \\
+\midrule
+SEIN & снимок $\mathrm{obs}$ по всем каналам: $(G,k,H,x)$ \\
+WIDERSPRUCH & сигнатуры остатка $dB_{\mathrm{res}}$ и их счётчики в окне \\
+NEGATION & $\mathrm{retract\_hyp}$ или отклонение кандидата пересмотра \\
+AUFHEBUNG & ограничение кандидата ядром $S$: $k'|_S=k|_S$, $S\ne\varnothing$ \\
+WERDEN & $\mathrm{commit\_revision}$: Executable-шаг только после шлюза, holdout и жёстких проверок ядра \\
+\bottomrule
+\end{tabularx}
+\end{center}
+
+$\mathrm{commit\_revision}$ не является самостоятельным примитивом доверия: это act с метаправом,
+который открывается только принявшим решением оператора пересмотра. Без такого решения тип эффекта
+макроса не выводится.
+
+\section{Матричная поверхность}
+
+\begin{defn}[рендер]
+Поверхность есть матрица токенов $S_t\in\mathrm{Tok}^{h\times w}$. Колонки суть каналы:
+типы узлов, контексты, столбцы $B_r$, пакеты SIP, права и ошибки. Шаг рендера:
+$S_{t+1}=\mathrm{shift}(S_t;\ \mathrm{row}(\eval_t))$, где сверху вносится строка токенов исполненного шага.
+Подсветка клетки задаётся дифференциалом перехода
+$\supp(B'-B)\cup\supp(dS)\cup\supp^{+}(dB_{\mathrm{res}})$;
+гипотезы рендерятся приглушённо, откат --- кодом ошибки.
+\end{defn}
+
+Рендер есть функция наблюдения $\mathrm{Obs}(\Sigma)$: он не меняет $\eval$ и не является источником
+истинности. Одинаковые подсвеченные части рендера означают одинаковые носители и знаки дифференциалов
+$B'-B$, $dS$, $dB_{\mathrm{res}}^{+}$, поскольку эти данные кодируются в рендер инъективно по построению.
+
+Рабочая поверхность фиксирует восемь каналов верхнего уровня --- представления одного состояния, не восемь
+моделей данных: NODES, RELATIONS, CONTEXTS, KEY, ACTIONS, SIP, POLICY, EVENTS. Подканалы раскрываются
+вложенно; выбор объекта $\mathrm{select\_obj}$ подсвечивает его во всех каналах и открывает Inspector
+(тип, статус, контекст, ключ, связанные события). Каждый видимый эффект обязан ссылаться на типизированное
+событие $\mathrm{SemanticEvent}$ с полями версии состояния до/после, затронутых каналов и объектов,
+причины и ссылок на доказательства; $\mathrm{visual\_hint}$ подсказывает эффект, но не доказывает его.
+Эффекты различаются строго: $\mathrm{DEJAVU}$ --- только при совпадении ядра с историей (точное,
+графовое или по траектории, с методом и порогом в событии), $\mathrm{AFTERIMAGE}$ --- только след отката,
+$\mathrm{REALITY\_SHIFT}$ --- только принятая смена ключа/структуры. Без соответствующего события
+эффект не запускается.
+
+\section{Программирование интерфейса}
+
+\begin{defn}[SIP-реальность]
+Интерфейс есть реальность $R_{\mathrm{SIP}}=(O_{\mathrm{SIP}},T_{\mathrm{SIP}},A_{\mathrm{SIP}})$:
+$O_{\mathrm{SIP}}$ --- конечные наблюдаемые статусы пакетов и полей схемы; $A_{\mathrm{SIP}}$ ---
+route, reject, commit, publish-schema и объявленные инструменты;
+$T_{\mathrm{SIP}}$ --- переходы валидатора и маршрутизации. Программирование интерфейса есть изменение
+этой тройки: новые различия, новые действия, новые переходы.
+\end{defn}
+
+Смена границы оформляется мета-актом $\mathrm{publish\_schema}(v)$ в песочнице. Продвижение версии
+допустимо только при нулевом дефекте вложения в Core, $\delta(R_{\mathrm{SIP}}^v,R_{\mathrm{core}})=0$,
+и отдельном метаправе. До продвижения новая схема --- гипотеза интерфейса, а не основной контракт.
+
+\section{Лексика, ввод и инструменты}
+
+Алфавит $\mathrm{Tok}$ разбит на классы: идентификаторы, имена типов, имена отношений, литералы и
+пунктуацию $(\ )\,;\,:\,,\,=$. Лексер детерминирован: проход слева направо, максимальное совпадение
+для идентификаторов $[A-Za-z\_][A-Za-z0-9\_]^*$, пробелы и комментарии пропускаются, неизвестный символ
+даёт $\mathrm{LEX\_ERROR}$ до всякого исполнения. Парсер: $\mathrm{seq}$ --- самая низкая и левая
+ассоциативность, скобки переопределяют группировку, поэтому
+$\mathrm{seq}(e_1;e_2;e_3)=\mathrm{seq}(\mathrm{seq}(e_1;e_2);e_3)$ однозначно.
+
+Форма ввода поверхности суть операции над строкой $S_t$: $\mathrm{insert\_top}(\mathrm{tokens})$ вносит
+токены сверху потока, $\mathrm{drop\_top}$ снимает ещё не поданную строку, $\mathrm{commit\_row}(m)$
+парсит и типизирует строку и исполняет её как одну транзакцию режима $m$; только после этого рендер
+сдвигает поток. Неподанная строка состояния не меняет.
+
+Инструмент есть дескриптор конечного реестра $\mathrm{ToolReg}$:
+\[
+\tau_a=(\mathrm{Pre}_a,\mathrm{Trans}_a,\mathrm{Post}_a,p_a,\mathrm{cost}_a,\mathrm{idem}_a),
+\]
+где $\mathrm{Trans}_a$ тотальна на типизированных входах либо возвращает ошибку, $\mathrm{Pre}_a$ и
+$\mathrm{Post}_a$ разрешимы на конечном состоянии, $\mathrm{idem}_a$ --- ключ идемпотентности.
+$\mathrm{act}(a)$ типизируется только при $a\in\mathrm{ToolReg}$. Повтор с тем же ключом и хэшем входа
+возвращает записанный исход без повторного применения $\mathrm{Trans}_a$; журнал $\Lambda$ хранит ключ.
+
+Ресурсный бюджет $\mathcal B=(\mathrm{steps},\mathrm{tokens},\mathrm{writes})$ входит в контекст исполнения.
+Каждый примитив списывает 1 step, $\mathrm{act}$ списывает $\mathrm{cost}_a$; превышение даёт
+$\mathrm{RESOURCE\_EXHAUSTED}$ с откатом содержащей транзакции.
+
+\begin{thm}[завершение]
+Хорошо типизированное выражение при конечном бюджете завершается успехом или ресурсной ошибкой,
+если примитивы тотальны на типизированных входах, а $\mathrm{Pre}$/$\mathrm{Post}$ разрешимы.
+\end{thm}
+\begin{proof}
+Индукция по построению: каждый примитив завершается по предположению; $\mathrm{seq}$ уменьшает бюджет
+и рекурсивно завершается на меньшем бюджете; при исчерпании бюджета возвращается ошибка, а не зависание.
+\end{proof}
+
+\section{Расширенный язык}
+
+Грамматика v2 добавляет управление только в ограниченной форме. Конструкторы
+$\mathrm{if}(q,e_1,e_2)$ выбирают ветвь по разрешимому запросу $q$;
+$\mathrm{foreach}(x,q,e)$ исполняет тело по конечному детерминированно упорядоченному результату запроса,
+с бюджетом и откатом на ошибке. Пользовательская процедура есть именованное тело
+$\mathrm{def}\ f(\bar x)=e$ с вызовом $\mathrm{call}(f,\bar a)$; рекурсия запрещена стеком активных вызовов,
+поэтому завершение следует из теоремы о завершении при конечном бюджете. Запросы к WSR:
+$\mathrm{exists}$, $\mathrm{select}$, $\mathrm{count}$ по предикатам тип/статус/узел/отношение/контекст;
+соединения $\mathrm{join}$, $\mathrm{join2}$, $\mathrm{join3}$ с мультифильтрами, проекции
+$\mathrm{project}$, агрегация $\mathrm{agg\_group}$ и пути переменной длины $\mathrm{path}$ до заданного
+числа шагов; выдача всегда сортируется, порядок не зависит от внутреннего хранения, а проекция пути
+пригодна как источник $\mathrm{foreach}$.
+
+Альтернативы суть снимки ядра с идентификатором: $\mathrm{branch}(id)$ фиксирует снимок,
+$\mathrm{merge\_alt}(id)$ вливает из снимка только гипотезы и pending-предложения; конфликт с
+подтверждённым ядром даёт $\mathrm{ALT\_CONFLICT}$ без записи. Метапрограммирование ограничено белым
+списком макросов $\mathrm{macro}(name,\bar a)$: макрос обязан раскрываться в обычное типизированное AST,
+после чего раскрытие проходит те же проверки типов; произвольное $\mathrm{eval}$ текста запрещено.
+
+Миграции схем и структур суть meta-акты $\mathrm{migrate\_schema}$ и $\mathrm{publish\_schema}$:
+они допустимы только для зарегистрированных переходов версий при нулевом дефекте и метаправе,
+иначе возвращают $\mathrm{DEFECT\_OR\_NO\_META}$ без записи.
+
+Расширенный пересмотр фиксируется контрактом. $\mathrm{commit\_revision}(c)$ определён только если:
+кандидат зарегистрирован; сохранённое множество $S$ непусто и $k'|_S=k|_S$; разбиение изменилось
+($dS\ne0$ на рабочей выборке); жёсткий фильтр ядра пройден; holdout даёт $\Delta J<-\delta$ при заранее
+объявленном $\delta$; бюджет не исчерпан. Успех пишет объяснение
+$(\mathrm{cand},S,\Delta J,|\{dS\ne0\}|)$ в журнал и повышает версию; отказ возвращает один из кодов
+{\fontsize{8.5}{10.5}\selectfont
+$\mathrm{REVISE\_EMPTY\_PRESERVE}$, $\mathrm{REVISE\_PRESERVE\_BROKEN}$,
+$\mathrm{REVISE\_NO\_DIFFERENTIAL}$, $\mathrm{REVISE\_NOT\_ACCEPTED}$} без смены ключа.
+
+\section{Runtime-гарантии}
+
+Каноническая сериализация состояния $\mathrm{canon}(\Sigma)$ --- детерминированный JSON по сортировке
+ключей и множеств; хэш $h=\mathrm{SHA256}(\mathrm{canon}(\Sigma))$ входит в снимок. Журнал $\Lambda$ есть
+append-only WAL: снимок плюс журнал после него восстанавливают то же состояние, а повторный прогон
+$\mathrm{Replay}$ той же программы от того же снимка даёт тот же хэш при тех же инструментах.
+Каждая запись WAL связана хэшем с предыдущей; изменение любой записи ломает проверку цепи.
+Исполнение начинается с того же typechecker, что описан выше: типовая ошибка сегмента не доходит до
+$\eval$. Миграции структурны: $\mathrm{migrate\_schema}$ применяет зарегистрированные операции над полями,
+отношениями и типами полей схемы и только при $\delta=0$. Запросы $\mathrm{join}$ по отношению и статусу возвращают пары в
+детерминированном порядке. Профили ресурсов demo/strict/batch проверяются по трём счётчикам до сегмента;
+превышение любого даёт $\mathrm{RESOURCE\_EXHAUSTED}$ без записи.
+Эффекты $\mathrm{act}$ исполняются только интерпретацией дескрипторов $\mathrm{ToolReg}$
+($\mathrm{effect.kind}$ из реестра); неизвестный вид эффекта даёт
+$\mathrm{TOOL\_EFFECT\_NOT\_IMPLEMENTED}$ до записи.
+Payload в журнал пишется только хэшем: $\mathrm{payload\_hash}$, сырой текст не хранится.
+
+Транзакции расширения вложены стеком savepoint: $\mathrm{begin\_tx}$ ставит кадр с версией, снимком ядра
+и базовым хэшем; $\mathrm{commit\_tx}$ проходит, если изменилась только собственная версия верхнего кадра;
+$\mathrm{rollback\_tx}$ восстанавливает снимок верхнего кадра; внешнее изменение даёт $\mathrm{CONFLICT}$
+с откатом к снимку соответствующего кадра. $\mathrm{cancel\_after}(n,e)$ отклоняет
+тело с числом шагов больше $n$ кодом $\mathrm{CANCELLED}$. Компакция $\mathrm{compact}$ удаляет висячие
+гипотезные рёбра, дедуплицирует pending и записывает $\mathrm{snapshot\_hash}$; подтверждённое ядро
+компакцией не меняется.
+
+Права сочетаются с capability со сроком: $\mathrm{grant}(a,ttl)$ ставит срок годности шагами исполнения;
+просроченная capability даёт $\mathrm{CAP\_EXPIRED}$. Детерминированная случайность допустима только
+как $\mathrm{rand}(seed,\bar x)$ с сортированными вариантами и сидом в журнале. Внешние адаптеры
+могут писать только гипотезы через $\mathrm{register\_candidate}$: кандидатный источник никогда не пишет
+подтверждённое ядро напрямую.
+
+Редакторный протокол поверхности совпадает с операциями формы ввода:
+$\mathrm{insert\_top}$, $\mathrm{drop\_top}$, $\mathrm{commit\_row}$, $\mathrm{rollback\_row}$, $\mathrm{snapshot}$;
+текстовый режим эквивалентен визуальному. Команды реализованы функциями поверхности интерпретатора
+и CLI-точками OCC/WAL; commit строки доходит до того же typechecker и транзакции, что и программный ввод.
+Workbench-профили FULL/REDUCED/STATIC суть режимы рендера одних и тех же событий: FULL показывает
+детерминированные кадры дождя по хэшам событий, REDUCED --- один подсвеченный кадр, STATIC --- таблицу
+состояния render8 без движения; смена профиля не меняет семантику и не создаёт новых событий.
+SIP-инструменты при настроенных каталогах исполняются файловым адаптером за $\mathrm{ToolReg}$:
+чтение пакета, проверка конверта и схемы, запись routed/rejected/committed с хэшем пакета;
+при настроенном URL тот же контракт исполняется HTTP POST локальному SIP-серверу. Соответствие runtime проверяется тестами
+\texttt{tests/test\_werden.py} и \texttt{tests/test\_runtime\_v2.py}, включая fuzz парсера,
+детерминизм replay, восстановление снимка и отказы контракта revise.
+
+\section{Выводы}
+
+\begin{thm}[звучность режимов]
+(i) Выражение градуса $0$ не меняет $\Sigma$. (ii) Выражение градуса $1$ не меняет подтверждённое ядро
+$(G_{\mathrm{conf}},k,H)$. (iii) Подтверждённая запись в градусе $2$ происходит только внутри
+$\mathrm{act}$, где выполнены $p_a=1$, $\mathrm{Pre}_a$ и $\mathrm{Post}_a$; иначе состояния нет --- есть откат.
+\end{thm}
+\begin{proof}
+Индукция по построению выражения. База --- клаузы 1--6: градус $0$ не пишет; градус $1$ пишет только
+$\mathrm{hyp}$, pending-предложения и журнал; градус $2$ пишет только по клаузе $\mathrm{act}$.
+Шаг композиции следует из гипотезы индукции и транзакционности $\mathrm{seq}$.
+\end{proof}
+
+\begin{thm}[атомарность]
+Если $\eval(\mathrm{seq}(e_1;e_2))$ завершается ошибкой, возвращённое состояние равно входному;
+различаться может только журнал $\Lambda$.
+\end{thm}
+\begin{proof}
+По клаузе 7 ошибка любого шага откатывает всё состояние к входу. Журнал добавляется монотонно и в откат
+не входит по определению состояния.
+\end{proof}
+
+\begin{rem}[права]
+Маска $p$ берётся пересечением прав по цепи вложенности интерфейса в Core. Поэтому Executable не может
+создать право, которого нет на объемлющем уровне: при $p_a=0$ клауза $\mathrm{act}$ возвращает ошибку
+без записи. Эскалация запрещена конструкцией, а не дисциплиной программиста.
+\end{rem}
+
+\section{Соответствие проверкам}
+
+Свойства выше закреплены тестами \texttt{tests/test\_werden.py} и
+\texttt{tests/test\_runtime\_v2.py}: типизация и градусы, лексер и парсер, запрет confirmed-записи
+в Cognitive, транзакционный откат $\mathrm{seq}$, права и Pre/Post у $\mathrm{act}$, бюджет и идемпотентность,
+подсветка рендера, запрет продвижения схемы при $\delta>0$, детерминизм replay по хэшу, snapshot/restore,
+OCC-конфликты, запросы и альтернативы, отказы контракта revise, capability TTL, приватность payload,
+seeded rand и fuzz парсера.
+
+Реестр инструментов v1 конкретен (\texttt{toolreg.json}), форма ввода поверхности замкнута
+(\texttt{surface.md}); входными параметрами остаются только расширение реестра новыми версиями и
+пороги установки. Ядро --- синтаксис, типовая дисциплина, семантика, транзакции и runtime-гарантии ---
+замкнуто.
+
+\vspace{8pt}
+{\color{accent}\rule{\linewidth}{0.5pt}}
+
+\end{document}

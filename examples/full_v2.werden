@@ -1,0 +1,20 @@
+// WERDEN v2: procedures, branching, bounded foreach, alternatives, revise, macro, migration.
+def observe_paris() = seq(obs(capital_of); ask(nodes))
+
+mode Expressive
+call(observe_paris)
+
+mode Cognitive
+if(exists(node:france), hyp(assert(paris:ENTITY, manual)), hyp(assert(lyon:ENTITY, manual)));
+branch(alt1);
+foreach(x, select(status:hyp), relate(x, france, capital_of));
+merge_alt(alt1);
+rand(42, fr, en)
+
+mode Executable
+begin_tx();
+macro(guarded_write, key9);
+commit_revision(cand1);
+commit_tx();
+act(migrate_schema, v2);
+compact()
