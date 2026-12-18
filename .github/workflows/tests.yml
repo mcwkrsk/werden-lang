@@ -1,0 +1,26 @@
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Byte-compile sources
+        run: python -m py_compile src/werden.py src/workbench.py src/workbench_gui.py src/sip_server.py tests/test_werden.py tests/test_runtime_v2.py
+      - name: Formalization model tests
+        run: python tests/test_werden.py
+      - name: Runtime v2 tests
+        run: python tests/test_runtime_v2.py
+      - name: Demo
+        run: python src/werden.py

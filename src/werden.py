@@ -11,11 +11,14 @@ Run:  py -3 src/werden.py
 """
 import copy
 import hashlib
+import hmac
 import json
+import os
 import random
 import re
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 MODE = {"Expressive": "E", "Cognitive": "C", "Executable": "X"}
@@ -58,7 +61,7 @@ def tokenize(s):
             j = s.find("\n", i)
             i = len(s) if j < 0 else j + 1
             continue
-        m = re.match(r"[A-Za-z_][A-Za-z0-9_]*|\d+|[();,:=]", s[i:])
+        m = re.match(r'"[^"]*"|[A-Za-z_][A-Za-z0-9_]*|\d+|[();,:=]', s[i:])
         if not m:
             raise ValueError(f"LEX_ERROR at {i}: {s[i]!r}")
         toks.append(m.group(0))
@@ -185,12 +188,12 @@ def subst(e, bind):
 def grade(e, procs=None, seen=()):
     procs = procs or {}
     tag = e[0]
-    if tag in ("obs", "ask", "rand", "select", "exists", "count", "join", "join2", "join3", "project", "agg_group", "path", "ctx_join", "select_obj"):
+    if tag in ("obs", "ask", "rand", "select", "exists", "count", "join", "join2", "join3", "project", "agg_group", "path", "ctx_join", "select_obj", "diff", "not"):
         return 0
     if tag in ("hyp", "relate", "retract_hyp", "split_ctx", "merge_ctx",
                "branch", "merge_alt", "compact", "log_payload", "set_ctx"):
         return 1
-    if tag in ("act", "commit_revision", "grant", "begin_tx", "commit_tx", "rollback_tx"):
+    if tag in ("act", "commit_revision", "grant", "begin_tx", "commit_tx", "rollback_tx", "migrate_dryrun", "migrate_rollback"):
         return 2
     if tag == "seq":
         return max(grade(e[1], procs, seen), grade(e[2], procs, seen))
@@ -338,7 +341,7 @@ def typecheck_expr(e, types, procs=None, seen=()):
     if tag == "grant":
         ok = e[1] in TOOLS
         return ok, ("" if ok else "UNKNOWN_TOOL"), types
-    if tag in ("begin_tx", "commit_tx", "rollback_tx"):
+    if tag in ("begin_tx", "commit_tx", "rollback_tx", "migrate_dryrun", "migrate_rollback"):
         return True, "", types
     if tag == "seq":
         ok1, c1, t1 = typecheck_expr(e[1], types, procs, seen)
@@ -480,13 +483,15 @@ def _procs_from_json(data):
     return {name: (list(v[0]), _json_ast(v[1])) for name, v in (data or {}).items()}
 
 
-def _record_hash(rec):
+def _record_hash(rec, key=""):
     payload = {k: v for k, v in rec.items() if k != "hash"}
     raw = json.dumps(_canon(payload), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+    if key:
+        return hmac.new(key.encode("utf-8"), raw, hashlib.sha256).hexdigest()
     return hashlib.sha256(raw).hexdigest()
 
 
-def wal_append_segment(path, mode, expr, procs, before_hash, after_hash, error=""):
+def wal_append_segment(path, mode, expr, procs, before_hash, after_hash, error="", key=""):
     path = Path(path)
     prev, seq = "GENESIS", 0
     if path.exists() and path.stat().st_size:
@@ -494,28 +499,31 @@ def wal_append_segment(path, mode, expr, procs, before_hash, after_hash, error="
         last = json.loads(lines[-1])
         prev, seq = last["hash"], int(last["seq"]) + 1
     rec = {"seq": seq, "prev": prev, "mode": mode, "expr": _ast_json(expr),
-           "procs": _procs_json(procs), "before": before_hash, "after": after_hash, "error": error}
-    rec["hash"] = _record_hash(rec)
+           "procs": _procs_json(procs), "before": before_hash, "after": after_hash, "error": error,
+           "signed": bool(key)}
+    rec["hash"] = _record_hash(rec, key)
     with path.open("a", encoding="utf-8") as f:
         f.write(json.dumps(rec, sort_keys=True, ensure_ascii=False) + "\n")
     return rec
 
 
-def wal_verify(path):
+def wal_verify(path, key=""):
     prev = "GENESIS"
     lines = Path(path).read_text(encoding="utf-8").splitlines()
     for idx, line in enumerate(lines):
         rec = json.loads(line)
         if rec.get("seq") != idx or rec.get("prev") != prev:
             return False
-        if rec.get("hash") != _record_hash(rec):
+        if rec.get("signed") and not key:
+            return False
+        if rec.get("hash") != _record_hash(rec, key if rec.get("signed") else ""):
             return False
         prev = rec["hash"]
     return True
 
 
-def wal_replay(path, initial):
-    if not wal_verify(path):
+def wal_replay(path, initial, key=""):
+    if not wal_verify(path, key):
         raise ValueError("WAL_CHAIN_BROKEN")
     st = copy.deepcopy(initial)
     for line in Path(path).read_text(encoding="utf-8").splitlines():
@@ -657,11 +665,11 @@ def apply_segment(expr, mode, procs, st, profile="demo"):
     return _append_event(st, nxt, expr, err or ""), (err or "")
 
 
-def wal_run_segments(segments, procs, st, wal_path, profile="demo"):
+def wal_run_segments(segments, procs, st, wal_path, profile="demo", key=""):
     for mode, expr in segments:
         before = state_hash(st)
         st, err = apply_segment(expr, mode, procs, st, profile)
-        wal_append_segment(wal_path, mode, expr, procs, before, state_hash(st), err)
+        wal_append_segment(wal_path, mode, expr, procs, before, state_hash(st), err, key)
     return st
 
 
@@ -883,6 +891,15 @@ def eval_query(q, st):
                 if not frontier:
                     break
         return sorted(out)
+    if tag == "diff":
+        a = eval_query(q[1], st)
+        b = eval_query(q[2], st) if len(q) > 2 else []
+        try:
+            return sorted(set(a) - set(b))
+        except TypeError:
+            return [x for x in a if x not in b]
+    if tag == "not":
+        return not eval_query(q[1], st)
     if tag == "count":
         r = eval_query(q[1], st)
         return len(r) if isinstance(r, list) else (1 if r else 0)
@@ -1057,6 +1074,10 @@ def execute_tool(s, a, e, mode, procs, active):
         if ops is None:
             s["log"].append("MIGRATION_NOT_FOUND")
             return s, None, "MIGRATION_NOT_FOUND"
+        s["migration_backup"] = {"schema": s["schema"], "schema_fields": copy.deepcopy(s.get("schema_fields", {})),
+                                 "schema_relations": copy.deepcopy(s.get("schema_relations", {})),
+                                 "schema_types": copy.deepcopy(s.get("schema_types", {})),
+                                 "nodes": copy.deepcopy(s.get("nodes", {})), "edges": copy.deepcopy(s.get("edges", set()))}
         f2, r2, t2, n2, e2 = apply_migration_ops(s.get("schema_fields", {}), s.get("schema_relations", {}),
                                                  s.get("schema_types", {}), s.get("nodes", {}),
                                                  s.get("edges", set()), ops)
@@ -1128,6 +1149,31 @@ def ev(e, st, mode, procs=None, active=()):
             s = copy.deepcopy(st); s["log"].append("CANCELLED")
             return s, None, "CANCELLED"
         return ev(e[2], st, mode, procs, active)
+    if tag == "migrate_dryrun":
+        raw = e[1] if len(e) > 1 else "v2"
+        target = raw if raw.startswith("SIP") else f"SIP.{raw}"
+        ops = MIGRATION_OPS.get(f"{st['schema']}->{target}")
+        if ops is None:
+            s = copy.deepcopy(st); s["log"].append("MIGRATION_NOT_FOUND")
+            return s, None, "MIGRATION_NOT_FOUND"
+        f2, r2, t2, n2, e2 = apply_migration_ops(st.get("schema_fields", {}), st.get("schema_relations", {}),
+                                                 st.get("schema_types", {}), st.get("nodes", {}),
+                                                 st.get("edges", set()), ops)
+        report = {"target": target, "fields": f2, "relations": sorted(r2), "types": t2,
+                  "nodes": sorted(n2), "edges": sorted([list(x) for x in e2])}
+        s = copy.deepcopy(st); s["log"].append(f"DRYRUN:{target}")
+        return s, report, None
+    if tag == "migrate_rollback":
+        backup = st.get("migration_backup")
+        if not backup:
+            s = copy.deepcopy(st); s["log"].append("NO_MIGRATION_BACKUP")
+            return s, None, "NO_MIGRATION_BACKUP"
+        s = copy.deepcopy(st)
+        for k, v in backup.items():
+            s[k] = copy.deepcopy(v)
+        s["migration_backup"] = None
+        _bump(s); s["log"].append("MIGRATION_ROLLBACK")
+        return s, None, None
     if tag == "begin_tx":
         s = copy.deepcopy(st)
         stack = list(s.get("_tx_stack") or [])
@@ -1241,7 +1287,7 @@ def ev(e, st, mode, procs=None, active=()):
         q = e[1]
         out = eval_query(q, st) if isinstance(q, tuple) else ("answer", q)
         return copy.deepcopy(st), out, None
-    if tag in ("select", "exists", "count", "join", "join2", "join3", "project", "agg_group", "path", "ctx_join"):
+    if tag in ("select", "exists", "count", "join", "join2", "join3", "project", "agg_group", "path", "ctx_join", "diff", "not"):
         return copy.deepcopy(st), eval_query(e, st), None
     if tag == "hyp":
         _, v, tau = e
@@ -1364,15 +1410,17 @@ def main(argv=None):
     if "--wal-write" in argv:
         wal = Path(argv[argv.index("--wal-write") + 1])
         segs, procs = parse_program((here / "examples" / "country_capital.werden").read_text(encoding="utf-8"))
-        st = wal_run_segments(segs, procs, base_state(), wal)
+        _k = os.environ.get("WERDEN_WAL_KEY", "")
+        st = wal_run_segments(segs, procs, base_state(), wal, key=_k)
         print(f"WAL_HASH {state_hash(st)}")
-        print(f"VERIFY {wal_verify(wal)}")
+        print(f"VERIFY {wal_verify(wal, _k)}")
         return 0
     if "--wal-replay" in argv:
         wal = Path(argv[argv.index("--wal-replay") + 1])
-        st = wal_replay(wal, base_state())
+        _k = os.environ.get("WERDEN_WAL_KEY", "")
+        st = wal_replay(wal, base_state(), _k)
         print(f"WAL_HASH {state_hash(st)}")
-        print(f"VERIFY {wal_verify(wal)}")
+        print(f"VERIFY {wal_verify(wal, _k)}")
         return 0
     if "--snapshot-write" in argv:
         snap = Path(argv[argv.index("--snapshot-write") + 1])
@@ -1408,16 +1456,31 @@ def main(argv=None):
     if "--occ-commit" in argv:
         i = argv.index("--occ-commit")
         txfile, snap = Path(argv[i + 1]), Path(argv[i + 2])
-        tx = _load_full(txfile)
-        cur = load_snapshot(snap)
-        frame = (tx.get("_tx_stack") or [{}])[-1]
-        if state_hash(cur) != frame.get("base_hash"):
-            print("CONFLICT")
+        lock = snap.with_suffix(snap.suffix + ".lock")
+        fd = None
+        for _ in range(100):
+            try:
+                fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                break
+            except FileExistsError:
+                time.sleep(0.05)
+        if fd is None:
+            print("CONFLICT lock-timeout")
             return 0
-        st, _, err = ev(("commit_tx",), tx, "X")
-        save_snapshot(st, snap)
-        print(f"COMMITTED err={err}")
-        return 0
+        try:
+            tx = _load_full(txfile)
+            cur = load_snapshot(snap)
+            frame = (tx.get("_tx_stack") or [{}])[-1]
+            if state_hash(cur) != frame.get("base_hash"):
+                print("CONFLICT")
+                return 0
+            st, _, err = ev(("commit_tx",), tx, "X")
+            save_snapshot(st, snap)
+            print(f"COMMITTED err={err}")
+            return 0
+        finally:
+            os.close(fd)
+            lock.unlink(missing_ok=True)
     st = base_state()
     st = run_file(here / "examples" / "country_capital.werden", st)
     assert ("paris", "france", "capital_of", "conf") in st["edges"]

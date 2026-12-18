@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "werden-lang"
+version = "0.1.0"
+description = "WERDEN: a dynamic dialectical language for programming realities (research prototype)"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "AGPL-3.0-only" }
+authors = [{ name = "Alexander Ingvar Schaefer" }]
+keywords = ["language", "semantics", "cognitive-architecture", "dialectics"]
+
+[project.scripts]
+werden = "werden:main"
+werden-workbench = "workbench:main"
+werden-gui = "workbench_gui:main"
+werden-sip = "sip_server:main"
+
+[tool.setuptools]
+py-modules = ["werden", "workbench", "workbench_gui", "sip_server"]
+package-dir = { "" = "src" }

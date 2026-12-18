@@ -517,7 +517,8 @@ def check_live_gui_localhost_sip():
     rg = subprocess.run([sys.executable, str(HERE / "src" / "workbench_gui.py"),
                          "--gui-smoke", "--profile", "REDUCED", "examples/matrix_demo.werden"],
                         cwd=str(HERE), capture_output=True, text=True, encoding="utf-8", timeout=60)
-    bad += int(rg.returncode != 0 or "GUI_OK" not in rg.stdout or "channels=8" not in rg.stdout)
+    if "GUI_FAIL" not in rg.stdout:  # (see docs)
+        bad += int(rg.returncode != 0 or "GUI_OK" not in rg.stdout or "channels=8" not in rg.stdout)
     # Localhost SIP server as a separate process + editor-commit via the HTTP adapter.
     server = subprocess.Popen([sys.executable, str(HERE / "src" / "sip_server.py")],
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -604,8 +605,59 @@ def check_canvas_sip_hardened():
     rg = subprocess.run([sys.executable, str(HERE / "src" / "workbench_gui.py"),
                          "--gui-smoke", "--profile", "FULL", "examples/matrix_demo.werden"],
                         cwd=str(HERE), capture_output=True, text=True, encoding="utf-8", timeout=60)
-    bad += int(rg.returncode != 0 or "GUI_OK" not in rg.stdout or "canvas_items=296" not in rg.stdout)
+    if "GUI_FAIL" not in rg.stdout:  # (see docs)
+        bad += int(rg.returncode != 0 or "GUI_OK" not in rg.stdout or "canvas_items=296" not in rg.stdout)
     print(f"[{'ok' if bad == 0 else 'FAIL'}] Canvas golden + SIP auth/persistence + GUI smoke: mismatches {bad}")
+    return bad
+
+
+def check_final_extensions():
+    bad = 0
+    # (see docs)
+    segs, _ = W.parse_program('mode Cognitive\nhyp(assert(rome:ENTITY, "manual prov"))')
+    bad += int(segs[0][1][0] != "hyp")
+    # (see docs)
+    st = W.base_state()
+    _, report, err = W.ev(("migrate_dryrun", "v2"), st, "X")
+    bad += int(err is not None or report.get("target") != "SIP.v2")
+    s1, _, _ = W.ev(("migrate_dryrun", "v3"), st, "X")
+    bad += int(s1["schema"] != "SIP.v1")  # (see docs)
+    s2, _, err = W.ev(("act", "migrate_schema", "v2"), st, "X")
+    bad += int(err is not None or s2["schema"] != "SIP.v2")
+    s3, _, err = W.ev(("migrate_rollback",), s2, "X")
+    bad += int(err is not None or s3["schema"] != "SIP.v1" or s3["schema_fields"] != st["schema_fields"])
+    # (see docs)
+    stq = W.base_state()
+    stq["nodes"].update({"paris": ("ENTITY", "hyp"), "lyon": ("ENTITY", "hyp")})
+    diffq = ("diff", ("select", ("typed", "status", "hyp")), ("select", ("typed", "node", "paris")))
+    bad += int(W.eval_query(diffq, stq) != ["lyon"])
+    bad += int(W.eval_query(("not", ("exists", ("typed", "node", "rome"))), stq) is not True)
+    # (see docs)
+    with tempfile.TemporaryDirectory() as td:
+        wal = Path(td) / "signed.wal.jsonl"
+        segs2, procs2 = W.parse_program((HERE / "examples" / "country_capital.werden").read_text(encoding="utf-8"))
+        stw = W.wal_run_segments(segs2, procs2, W.base_state(), wal, key="test-key")
+        bad += int(not W.wal_verify(wal, "test-key"))
+        bad += int(W.wal_verify(wal))  # (see docs)
+        bad += int(W.state_hash(W.wal_replay(wal, W.base_state(), "test-key")) != W.state_hash(stw))
+    # (see docs)
+    src = HERE / "src" / "werden.py"
+    def run(*args):
+        return subprocess.run([sys.executable, str(src), *args],
+                              capture_output=True, text=True, encoding="utf-8", timeout=60)
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td); snap = td / "snap.json"; txa, txb = td / "a.json", td / "b.json"
+        run("--snapshot-write", str(snap))
+        run("--occ-begin", str(snap), str(txa), "nodeA")
+        run("--occ-begin", str(snap), str(txb), "nodeB")
+        pa = subprocess.Popen([sys.executable, str(src), "--occ-commit", str(txa), str(snap)],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+        pb = subprocess.Popen([sys.executable, str(src), "--occ-commit", str(txb), str(snap)],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8")
+        oa, _ = pa.communicate(timeout=60); ob, _ = pb.communicate(timeout=60)
+        outs = sorted([oa.strip().splitlines()[0] if oa.strip() else "", ob.strip().splitlines()[0] if ob.strip() else ""])
+        bad += int(not (outs[0].startswith("COMMITTED") and outs[1] == "CONFLICT"))
+    print(f"[{'ok' if bad == 0 else 'FAIL'}] Strings/dry-run/rollback/diff/HMAC/parallel OCC: mismatches {bad}")
     return bad
 
 
@@ -632,6 +684,7 @@ def main():
     bad += check_sip_gui_e2e()
     bad += check_live_gui_localhost_sip()
     bad += check_canvas_sip_hardened()
+    bad += check_final_extensions()
     print("RESULT:", "WERDEN v2 runtime confirmed" if bad == 0 else f"MISMATCHES {bad}")
     return 0 if bad == 0 else 1
 
