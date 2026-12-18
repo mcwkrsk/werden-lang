@@ -128,7 +128,7 @@ def main(argv=None):
     out, _st = run_program(path, profile)
     if golden:
         print(hashlib.sha256(out.encode("utf-8")).hexdigest()[:16])
-    print(out)
+    sys.stdout.buffer.write((out + "\n").encode("utf-8"))
     return 0
 
 

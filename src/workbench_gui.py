@@ -188,7 +188,7 @@ def main(argv=None):
             return 2
     if headless:
         out = headless_render(st, profile)
-        print(out)
+        sys.stdout.buffer.write((out + "\n").encode("utf-8"))
         print(f"GUI_HEADLESS_HASH {hashlib.sha256(out.encode('utf-8')).hexdigest()[:16]}")
         return 0
     try:
