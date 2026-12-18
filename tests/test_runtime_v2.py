@@ -489,6 +489,8 @@ def check_sip_gui_e2e():
         r = subprocess.run([sys.executable, str(src), "--editor-commit", str(prog), "X",
                             str(snapin), str(snapout)], capture_output=True, text=True, encoding="utf-8")
         bad += int(r.returncode != 0 or "err=None" not in r.stdout)
+        if r.returncode != 0 or "err=None" not in r.stdout:
+            print("  editor fail rc=", r.returncode, "stdout=", r.stdout[-300:], "stderr=", r.stderr[-800:])
         out_st = W.load_snapshot(snapout)
         bad += int(out_st["packets"].get("pkt1", {}).get("status") != "committed")
         # GUI: pure frames + headless subprocess.
@@ -499,14 +501,20 @@ def check_sip_gui_e2e():
         f1 = "\n".join(G.build_frame(gst, "FULL", 0))
         f2 = "\n".join(G.build_frame(gst, "FULL", 0))
         bad += int(f1 != f2 or "FRAME 0" not in f1)
+        if f1 != f2 or "FRAME 0" not in f1:
+            print("  frame fail equal=", f1 == f2, "has FRAME 0=", "FRAME 0" in f1, "head=", f1.splitlines()[:2])
         rg = subprocess.run([sys.executable, str(HERE / "src" / "workbench_gui.py"),
                              "--headless", "--profile", "FULL", "examples/matrix_demo.werden"],
                             cwd=str(HERE), capture_output=True, text=True, encoding="utf-8")
         bad += int(rg.returncode != 0 or "FRAME 0" not in rg.stdout or "GUI_HEADLESS_HASH" not in rg.stdout)
+        if rg.returncode != 0 or "FRAME 0" not in rg.stdout or "GUI_HEADLESS_HASH" not in rg.stdout:
+            print("  gui-full fail rc=", rg.returncode, "stdout_head=", rg.stdout[:300], "stderr=", rg.stderr[-800:])
         rs = subprocess.run([sys.executable, str(HERE / "src" / "workbench_gui.py"),
                              "--headless", "--profile", "STATIC", "examples/matrix_demo.werden"],
                             cwd=str(HERE), capture_output=True, text=True, encoding="utf-8")
         bad += int(rs.returncode != 0 or "8 CHANNELS" not in rs.stdout or "FRAME" in rs.stdout)
+        if rs.returncode != 0 or "8 CHANNELS" not in rs.stdout or "FRAME" in rs.stdout:
+            print("  gui-static fail rc=", rs.returncode, "stdout_head=", rs.stdout[:300], "stderr=", rs.stderr[-800:])
     print(f"[{'ok' if bad == 0 else 'FAIL'}] SIP adapter E2E + GUI Workbench: mismatches {bad}")
     return bad
 
