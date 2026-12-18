@@ -11,6 +11,10 @@ requires-python = ">=3.11"
 license = { text = "AGPL-3.0-only" }
 authors = [{ name = "Alexander Ingvar Schaefer" }]
 keywords = ["language", "semantics", "cognitive-architecture", "dialectics"]
+dependencies = []
+
+[project.optional-dependencies]
+test = ["numpy"]
 
 [project.scripts]
 werden = "werden:main"

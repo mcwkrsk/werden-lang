@@ -661,6 +661,51 @@ def check_final_extensions():
     return bad
 
 
+def check_tls_sip_subprocess():
+    import shutil
+    bad = 0
+    openssl = shutil.which("openssl")
+    if not openssl:
+        print("[skip] TLS SIP subprocess: openssl not found")
+        return 0
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        cert, key = td / "cert.pem", td / "key.pem"
+        r = subprocess.run([openssl, "req", "-x509", "-nodes", "-days", "1",
+                            "-newkey", "rsa:2048", "-keyout", str(key), "-out", str(cert),
+                            "-subj", "/CN=127.0.0.1"],
+                           capture_output=True, text=True, timeout=120)
+        bad += int(r.returncode != 0)
+        if bad:
+            print(f"[FAIL] TLS cert generation: mismatches {bad}")
+            return bad
+        server = subprocess.Popen([sys.executable, str(HERE / "src" / "sip_server.py"),
+                                   "--token", "tok1", "--cert", str(cert), "--key", str(key)],
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                                  text=True, encoding="utf-8")
+        try:
+            port = int(server.stdout.readline().split()[1])
+            st = W.base_state()
+            st["sip"] = {"url": f"https://127.0.0.1:{port}", "token": "tok1", "insecure": True}
+            snapin, snapout = td / "in.json", td / "out.json"
+            W.save_snapshot(st, snapin)
+            prog = td / "tls.werden"
+            prog.write_text("act(route_packet, pkt9); act(commit_verdict, pkt9)", encoding="utf-8")
+            r = subprocess.run([sys.executable, str(HERE / "src" / "werden.py"),
+                                "--editor-commit", str(prog), "X", str(snapin), str(snapout)],
+                               capture_output=True, text=True, encoding="utf-8", timeout=60)
+            bad += int(r.returncode != 0 or "err=None" not in r.stdout)
+            bad += int(W.load_snapshot(snapout)["packets"].get("pkt9", {}).get("status") != "committed")
+        finally:
+            server.terminate()
+            try:
+                server.wait(timeout=10)
+            except Exception:
+                server.kill()
+    print(f"[{'ok' if bad == 0 else 'FAIL'}] TLS SIP subprocess E2E: mismatches {bad}")
+    return bad
+
+
 def main():
     bad = 0
     bad += check_replay_snapshot()
@@ -685,6 +730,7 @@ def main():
     bad += check_live_gui_localhost_sip()
     bad += check_canvas_sip_hardened()
     bad += check_final_extensions()
+    bad += check_tls_sip_subprocess()
     print("RESULT:", "WERDEN v2 runtime confirmed" if bad == 0 else f"MISMATCHES {bad}")
     return 0 if bad == 0 else 1
 

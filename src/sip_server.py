@@ -17,6 +17,7 @@ import argparse
 import hashlib
 import json
 import os
+import ssl
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -110,11 +111,17 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--token", default=os.environ.get("WERDEN_SIP_TOKEN", ""))
     ap.add_argument("--state-file", default="")
+    ap.add_argument("--cert", default="")
+    ap.add_argument("--key", default="")
     args = ap.parse_args()
     TOKEN = args.token
     STATE_FILE = args.state_file
     load_state()
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    if args.cert and args.key:
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(certfile=args.cert, keyfile=args.key)
+        server.socket = ctx.wrap_socket(server.socket, server_side=True)
     print(f"PORT {server.server_address[1]}", flush=True)
     server.serve_forever()
     return 0

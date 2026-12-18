@@ -938,8 +938,17 @@ def _sip_http(s, pid, to, verdict, eff, dirs):
         base + path,
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
         headers=headers, method="POST")
+    ctx = None
+    if base.startswith("https://"):
+        import ssl as _ssl
+        if dirs.get("insecure"):
+            ctx = _ssl._create_unverified_context()
+        elif dirs.get("cafile"):
+            ctx = _ssl.create_default_context(cafile=dirs["cafile"])
+        else:
+            ctx = _ssl.create_default_context()
     try:
-        with urllib.request.urlopen(req, timeout=5) as resp:
+        with urllib.request.urlopen(req, timeout=5, context=ctx) as resp:
             body = json.loads(resp.read().decode("utf-8"))
     except urllib.error.HTTPError as ex:
         try:
@@ -1411,6 +1420,8 @@ def main(argv=None):
         wal = Path(argv[argv.index("--wal-write") + 1])
         segs, procs = parse_program((here / "examples" / "country_capital.werden").read_text(encoding="utf-8"))
         _k = os.environ.get("WERDEN_WAL_KEY", "")
+        if "--wal-key-file" in argv:
+            _k = Path(argv[argv.index("--wal-key-file") + 1]).read_text(encoding="utf-8").strip()
         st = wal_run_segments(segs, procs, base_state(), wal, key=_k)
         print(f"WAL_HASH {state_hash(st)}")
         print(f"VERIFY {wal_verify(wal, _k)}")
@@ -1418,6 +1429,8 @@ def main(argv=None):
     if "--wal-replay" in argv:
         wal = Path(argv[argv.index("--wal-replay") + 1])
         _k = os.environ.get("WERDEN_WAL_KEY", "")
+        if "--wal-key-file" in argv:
+            _k = Path(argv[argv.index("--wal-key-file") + 1]).read_text(encoding="utf-8").strip()
         st = wal_replay(wal, base_state(), _k)
         print(f"WAL_HASH {state_hash(st)}")
         print(f"VERIFY {wal_verify(wal, _k)}")

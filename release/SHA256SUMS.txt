@@ -1,0 +1,2 @@
+﻿cfa359eb6a2092fbc560719ba8751fc3acba853261d11477f4bc18d2f86eef7f  proofs-supplement-v0.2.0-preview.pdf
+be70a996f4c1b1216a7fbb128c7b6d4169bf7ecae550335b994a040dde226ca7  RELEASE_NOTES.md

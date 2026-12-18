@@ -1,0 +1,122 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{mathspec}
+\setmainfont{Times New Roman}
+\setmathfont(Latin,Digits){Times New Roman}
+\setmathfont(Greek,Digits){Times New Roman}
+\usepackage[russian]{babel}
+
+\usepackage{geometry}
+\geometry{a4paper,left=2.6cm,right=2.4cm,top=2.25cm,bottom=2.2cm}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{setspace}
+\usepackage{hyperref}
+\usepackage{xcolor}
+
+\definecolor{accent}{RGB}{35,64,90}
+\hypersetup{unicode,hidelinks,pdftitle={ORGANISM: proofs supplement (v0.1.0-preview)},pdfauthor={Alexander Ingvar Schaefer}}
+\setstretch{1.12}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+
+\titleformat{\section}[block]{\normalfont\bfseries\color{accent}\fontsize{12}{14}\selectfont}{}{0pt}{}
+\titlespacing*{\section}{0pt}{12pt}{3pt}
+\titleformat{\subsection}[block]{\normalfont\bfseries\fontsize{10.5}{13}\selectfont}{}{0pt}{}
+\titlespacing*{\subsection}{0pt}{9pt}{2pt}
+
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyfoot[C]{\fontsize{8.5}{10}\selectfont\color{accent}\thepage}
+
+\newcommand{\rk}{\operatorname{rank}}
+\newcommand{\one}{\mathbf{1}}
+
+\begin{document}
+
+\begin{center}
+{\color{accent}\rule{\linewidth}{1.2pt}}\par\vspace{7pt}
+{\bfseries\fontsize{16}{19}\selectfont ORGANISM\par}
+\vspace{1pt}
+{\color{accent}\fontsize{12.5}{15}\selectfont Proofs Supplement\par}
+\vspace{7pt}
+{\itshape\fontsize{10.5}{13}\selectfont Full derivations for the formal statements of v0.6.0\par}
+\vspace{5pt}
+{\fontsize{9}{11}\selectfont Attach this identical file to the EN / DE / RU Zenodo records \textperiodcentered\ v0.1.0-preview\par}
+\vspace{7pt}
+{\color{accent}\rule{\linewidth}{0.5pt}}
+\end{center}
+
+\vspace{-2pt}
+{\fontsize{9.5}{12.5}\selectfont
+This supplement collects the proofs behind the formal statements in the main text
+(§2.2.1, §2.4.1, §7.1, §8.3.1). Everything is finite: states, actions and samples are finite
+sets, so every claim is a claim about integer matrices. The same file accompanies all three
+language records; the mathematics does not depend on the article language.\par}
+
+\section{Key rank}
+
+After a simultaneous permutation of rows and columns, $E_k$ is block-diagonal with blocks
+$\one_c\one_c^{\top}$, one per class $c\in\pi_k$. Each nonempty block has rank $1$, and rank adds
+over a direct sum, hence $\rk E_k=|\pi_k|$. Injectivity means every class is a singleton, i.e.\
+$E_k=I$ and $S_k=J-I$; constancy means one class, i.e.\ $E_k=J$ and $S_k=0$.
+
+\section{Embedding: rank, kernel, transitivity, defect, rights}
+
+From $\Psi\Phi=I_{n_1}$ we get $n_1=\rk(\Psi\Phi)\le\rk\Phi\le n_1$, so $\rk\Phi=n_1$.
+Columns of a function matrix are standard basis vectors $e_{\varphi(j)}$; they are independent
+iff $\varphi$ is injective, hence $n_1\le n_2$. Surjectivity of $\psi$ follows from
+$\psi(\varphi(y))=y$.
+
+Surjectivity of $\Psi$ gives $\dim\ker\Psi=n_2-n_1$ by rank--nullity. Every $e_i-e_j$ with
+$\psi(i)=\psi(j)$ lies in the kernel. In a fiber of size $k_c$ with root $r_c$, the differences
+$e_i-e_{r_c}$ are independent (a non-root coordinate occurs once), there are
+$\sum_c(k_c-1)=n_2-n_1$ of them, and every generator is a difference of two root differences.
+Hence they form a basis of $\ker\Psi$: lost distinctions are exactly intra-fiber differences.
+
+Transitivity is composition: $\Psi_{13}\Phi_{13}=I$ by associativity, and equivariance composes
+by substitution; matrix equality also encodes identical definedness domains. Incomparability:
+$O=\{0,1\}$, in $R_1$ action $a$ sends $0\mapsto1$ and is undefined at $1$; in $R_2$ action $b$
+sends $0\mapsto0$ and is undefined at $1$. With equal sizes $\Phi$ is a permutation; identity
+fails at $0$ (value), swap fails at $0$ (definedness), and symmetrically backwards.
+
+For the defect, products of function matrices are $0$--$1$ matrices, so residuals have entries in
+$\{-1,0,1\}$ and squared Frobenius norms count violated scalar equations. The minimum is $0$ iff
+both embedding equations hold. For rights: if $\varphi_A(a)=\varphi_A(a')$, equivariance and left
+multiplication by $\Psi$ give $T^1_a=T^1_{a'}$, hence $a=a'$ when actions are distinguished by
+their matrices. Thus $\varphi_A$ is injective, action-set sizes grow along chains, and permission
+escalation inward is impossible.
+
+Recovery: define $i\sim i'$ when $\psi(i)=\psi(i')$ and, for every word $w$ over $A_1$, the
+transitions by $\varphi_A(w)$ are either both undefined or both defined with one $\psi$-image.
+Iterating equivariance along $w$ shows that any two embeddings sharing $\psi$ and $\varphi_A$
+map each $x$ to $\sim$-equivalent states; complete traces therefore determine $\Phi(x)$ exactly
+up to $\sim$, and uniquely when $\sim$ is equality.
+
+\section{Accumulation and discrimination}
+
+$E_k$ encodes the equivalence relation of $k$: blocks of ones are exactly the classes of $\pi_k$.
+Hence $dS=0$ iff $E_{k'}=E_k$ iff $\pi_{k'}=\pi_k$; labels may differ, classes may not.
+Linearity of $\langle\cdot,\cdot\rangle$ gives
+$\Delta\mathrm{Disc}_W=\langle W,dS\rangle/\langle W,J\rangle$; entrywise $0\le S_k\le J$ and
+$|dS|\le J$ with $W\ge0$ give $\mathrm{Disc}_W\in[0,1]$ and $|\Delta\mathrm{Disc}_W|\le1$, and
+$dS=0$ forces the increment to vanish for every $W$.
+
+\section{WERDEN soundness and atomicity}
+
+Mode soundness is by induction on expressions. Base clauses: grade-$0$ constructors write nothing;
+grade-$1$ constructors write only hypotheses, context proposals and the journal; grade-$2$
+($\mathrm{act}$) writes confirmed state only when permission, precondition and postcondition hold,
+otherwise it returns the input state with an error code. The composition step inherits the property
+from both sides, provided no step exceeds its mode. Atomicity of $\mathrm{seq}$ is its transactional
+clause: an error in any step restores the input state; the append-only attempt journal is the only
+difference. The revision contract itself is a definition with preconditions (preserved core,
+$dS\ne0$, hard filters, holdout margin), not a theorem; its consequences used in the main text are
+exactly the accumulation theorem above and the permission monotonicity of §2.4.1.
+
+\vspace{8pt}
+{\color{accent}\rule{\linewidth}{0.5pt}}
+
+\end{document}
