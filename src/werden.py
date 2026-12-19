@@ -1415,6 +1415,9 @@ def pathlib_name(path):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if "--version" in argv:
+        print("werden 0.2.1")
+        return 0
     here = Path(__file__).resolve().parents[1]
     if "--wal-write" in argv:
         wal = Path(argv[argv.index("--wal-write") + 1])

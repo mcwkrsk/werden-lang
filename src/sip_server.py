@@ -109,6 +109,7 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     global TOKEN, STATE_FILE
     ap = argparse.ArgumentParser()
+    ap.add_argument("--version", action="version", version="werden-sip 0.2.1")
     ap.add_argument("--token", default=os.environ.get("WERDEN_SIP_TOKEN", ""))
     ap.add_argument("--state-file", default="")
     ap.add_argument("--cert", default="")

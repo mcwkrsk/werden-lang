@@ -151,6 +151,9 @@ class WorkbenchGui:
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if "--version" in argv:
+        print("werden-gui 0.2.1")
+        return 0
     profile = "STATIC"
     headless = "--headless" in argv
     smoke = "--gui-smoke" in argv

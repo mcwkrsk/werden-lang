@@ -27,3 +27,12 @@ jobs:
         run: python tests/test_runtime_v2.py
       - name: Demo
         run: python src/werden.py
+      - name: Benchmarks
+        run: python tests/bench_runtime.py
+      - name: Packaged entry points
+        run: |
+          python -m pip install .
+          werden --version
+          werden-workbench --version
+          werden-gui --version
+          werden-sip --version

@@ -108,6 +108,9 @@ def run_program(path, profile="STATIC"):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if "--version" in argv:
+        print("werden-workbench 0.2.1")
+        return 0
     profile = "STATIC"
     golden = False
     files = []

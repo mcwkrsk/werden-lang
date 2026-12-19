@@ -8,3 +8,6 @@ texput.log
 .env
 sip-state.json
 _demo_snapshot.json
+build/
+dist/
+*.egg-info/
