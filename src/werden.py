@@ -148,7 +148,11 @@ def parse_program(text):
             params = []
             if p.peek() != ")":
                 while True:
-                    params.append(p.eat())
+                    if p.pos + 2 < len(p.toks) and p.toks[p.pos + 1] == ":":
+                        v = p.eat(); p.eat(":"); ty = p.eat()
+                        params.append(("typed", v, ty))
+                    else:
+                        params.append(p.eat())
                     if p.peek() == ",":
                         p.eat(",")
                         continue
@@ -156,6 +160,33 @@ def parse_program(text):
             p.eat(")")
             p.eat("=")
             procs[name] = (params, p.expr())
+            continue
+        if p.peek() == "module":
+            p.eat("module")
+            mod = p.eat()
+            p.eat("=")
+            body_segs_events = []
+            while p.peek() is not None and p.peek() not in ("mode", "module"):
+                sub_name = p.eat("def") if p.peek() == "def" else None
+                if sub_name is None:
+                    break
+                pname = p.eat()
+                p.eat("(")
+                params = []
+                if p.peek() != ")":
+                    while True:
+                        if p.pos + 2 < len(p.toks) and p.toks[p.pos + 1] == ":":
+                            v = p.eat(); p.eat(":"); ty = p.eat()
+                            params.append(("typed", v, ty))
+                        else:
+                            params.append(p.eat())
+                        if p.peek() == ",":
+                            p.eat(",")
+                            continue
+                        break
+                p.eat(")")
+                p.eat("=")
+                procs[f"{mod}.{pname}"] = (params, p.expr())
             continue
         segments.append((mode, p.expr()))
     return segments, procs
@@ -188,7 +219,7 @@ def subst(e, bind):
 def grade(e, procs=None, seen=()):
     procs = procs or {}
     tag = e[0]
-    if tag in ("obs", "ask", "rand", "select", "exists", "count", "join", "join2", "join3", "project", "agg_group", "path", "ctx_join", "select_obj", "diff", "not"):
+    if tag in ("obs", "ask", "rand", "select", "exists", "count", "join", "join2", "join3", "project", "agg_group", "path", "ctx_join", "select_obj", "diff", "not", "intersect", "antijoin"):
         return 0
     if tag in ("hyp", "relate", "retract_hyp", "split_ctx", "merge_ctx",
                "branch", "merge_alt", "compact", "log_payload", "set_ctx"):
@@ -370,7 +401,11 @@ def typecheck_expr(e, types, procs=None, seen=()):
         params, body = procs[name]
         if len(e) - 2 != len(params):
             return False, "ARITY", types
-        bt = {**types, **{p: "ENTITY" for p in params}}
+        bt = dict(types)
+        for prm, arg in zip(params, e[2:]):
+            pname = prm[1] if isinstance(prm, tuple) else prm
+            ptype = prm[2] if isinstance(prm, tuple) and len(prm) > 2 else None
+            bt[pname] = ptype or types.get(str(arg), "ENTITY")
         okb, cb, _ = typecheck_expr(body, bt, procs, seen + (name,))
         return okb, cb, types
     if tag == "macro":
@@ -891,6 +926,17 @@ def eval_query(q, st):
                 if not frontier:
                     break
         return sorted(out)
+    if tag == "intersect":
+        a = eval_query(q[1], st); b = eval_query(q[2], st) if len(q) > 2 else []
+        try:
+            return sorted(set(a) & set(b))
+        except TypeError:
+            return sorted([x for x in a if x in b])
+    if tag == "antijoin":
+        left = eval_query(q[1], st)
+        right = eval_query(q[2], st) if len(q) > 2 else []
+        blocked = {p[0] for p in right if isinstance(p, (tuple, list)) and p}
+        return [p for p in left if not (isinstance(p, (tuple, list)) and p and p[0] in blocked)]
     if tag == "diff":
         a = eval_query(q[1], st)
         b = eval_query(q[2], st) if len(q) > 2 else []
@@ -1144,7 +1190,9 @@ def ev(e, st, mode, procs=None, active=()):
             s = copy.deepcopy(st); s["log"].append(f"PROC_ERROR:{name}")
             return s, None, "PROC_ERROR"
         params, body = procs[name]
-        bind = {p: a for p, a in zip(params, e[2:])}
+        bind = {}
+        for prm, arg in zip(params, e[2:]):
+            bind[prm[1] if isinstance(prm, tuple) else prm] = arg
         return ev(subst(body, bind), st, mode, procs, active + (name,))
     if tag == "macro":
         try:
@@ -1168,8 +1216,14 @@ def ev(e, st, mode, procs=None, active=()):
         f2, r2, t2, n2, e2 = apply_migration_ops(st.get("schema_fields", {}), st.get("schema_relations", {}),
                                                  st.get("schema_types", {}), st.get("nodes", {}),
                                                  st.get("edges", set()), ops)
+        broken = sorted({x[0] for x in e2 if x[0] not in n2} | {x[1] for x in e2 if x[1] not in n2})
+        if broken:
+            s = copy.deepcopy(st); s["log"].append("MIGRATION_VALIDATION_FAILED")
+            return s, None, "MIGRATION_VALIDATION_FAILED"
+        dropped = sorted(set(st.get("edges", set())) - set(e2))
         report = {"target": target, "fields": f2, "relations": sorted(r2), "types": t2,
-                  "nodes": sorted(n2), "edges": sorted([list(x) for x in e2])}
+                  "nodes": sorted(n2), "edges": sorted([list(x) for x in e2]),
+                  "dropped_edges": [list(x) for x in dropped], "valid": True}
         s = copy.deepcopy(st); s["log"].append(f"DRYRUN:{target}")
         return s, report, None
     if tag == "migrate_rollback":
@@ -1296,7 +1350,7 @@ def ev(e, st, mode, procs=None, active=()):
         q = e[1]
         out = eval_query(q, st) if isinstance(q, tuple) else ("answer", q)
         return copy.deepcopy(st), out, None
-    if tag in ("select", "exists", "count", "join", "join2", "join3", "project", "agg_group", "path", "ctx_join", "diff", "not"):
+    if tag in ("select", "exists", "count", "join", "join2", "join3", "project", "agg_group", "path", "ctx_join", "diff", "not", "intersect", "antijoin"):
         return copy.deepcopy(st), eval_query(e, st), None
     if tag == "hyp":
         _, v, tau = e
@@ -1448,6 +1502,28 @@ def main(argv=None):
     if "--snapshot-hash" in argv:
         snap = Path(argv[argv.index("--snapshot-hash") + 1])
         print(f"SNAP_HASH {state_hash(load_snapshot(snap))}")
+        return 0
+    if "--sip-serve" in argv:
+        import subprocess as _sp
+        i = argv.index("--sip-serve")
+        srv = _sp.Popen([sys.executable, str(here / "src" / "sip_server.py")],
+                        stdout=_sp.PIPE, stderr=_sp.PIPE, text=True, encoding="utf-8")
+        print(f"SIP_SERVE_PID {srv.pid}")
+        try:
+            line = srv.stdout.readline().strip()
+            print(line)
+        except Exception:
+            pass
+        return 0
+    if "--event-stream" in argv:
+        i = argv.index("--event-stream")
+        prog = Path(argv[i + 1])
+        segs, procs = parse_program(prog.read_text(encoding="utf-8"))
+        st = base_state()
+        for mode, expr in segs:
+            st, _err = apply_segment(expr, mode, procs, st)
+            evt = (st.get("events") or [{}])[-1]
+            print(json.dumps(evt, sort_keys=True, ensure_ascii=False))
         return 0
     if "--editor-commit" in argv:
         i = argv.index("--editor-commit")

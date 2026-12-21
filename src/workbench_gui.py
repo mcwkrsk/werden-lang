@@ -77,6 +77,17 @@ def build_frame(st, profile="FULL", frame_no=0):
     return lines
 
 
+def live_events(st):
+    # (translated; see docs)
+    hist = list(st.get("core_history") or [])
+    return [
+        {"event_id": e["event_id"], "event_type": e["event_type"],
+         "visual_hint": e["visual_hint"], "state_after": e["state_after"],
+         "seen_before": e["state_after"] in hist[:-1]}
+        for e in st.get("events", [])
+    ]
+
+
 def run_state(example_path):
     segs, procs = W.parse_program(Path(example_path).read_text(encoding="utf-8"))
     return W.run_segments(segs, procs, W.base_state())

@@ -12,6 +12,7 @@ Auth/state:
 
 Run:  py -3 src/sip_server.py [--token SECRET] [--state-file state.json]
 The server prints "PORT <n>" as its first line.
+# (translated; see docs)
 """
 import argparse
 import hashlib
@@ -28,12 +29,18 @@ TOKEN = ""
 STATE_FILE = ""
 
 
+MAX_BODY = 1_048_576
+
+
 def save_state():
     if not STATE_FILE:
         return
     data = {"routed": sorted(STATE["routed"]), "events": STATE["events"]}
     tmp = Path(STATE_FILE + ".tmp")
-    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    with tmp.open("w", encoding="utf-8") as fh:
+        fh.write(json.dumps(data, ensure_ascii=False, indent=2))
+        fh.flush()
+        os.fsync(fh.fileno())
     os.replace(tmp, STATE_FILE)
 
 
@@ -64,6 +71,9 @@ class Handler(BaseHTTPRequestHandler):
             self._send(401, {"code": "AUTH_FAILED"})
             return
         length = int(self.headers.get("Content-Length", "0") or 0)
+        if length > MAX_BODY:
+            self._send(413, {"code": "PAYLOAD_TOO_LARGE"})
+            return
         raw = self.rfile.read(length) if length else b"{}"
         try:
             data = json.loads(raw.decode("utf-8"))
@@ -114,9 +124,14 @@ def main():
     ap.add_argument("--state-file", default="")
     ap.add_argument("--cert", default="")
     ap.add_argument("--key", default="")
+    ap.add_argument("--tls-required", action="store_true")
+    ap.add_argument("--max-body", type=int, default=1_048_576)
     args = ap.parse_args()
+    if args.tls_required and not (args.cert and args.key):
+        ap.error("--tls-required needs --cert and --key")
     TOKEN = args.token
     STATE_FILE = args.state_file
+    globals()["MAX_BODY"] = args.max_body
     load_state()
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     if args.cert and args.key:

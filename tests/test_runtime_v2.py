@@ -714,6 +714,42 @@ def check_tls_sip_subprocess():
     return bad
 
 
+def check_v3_extensions():
+    bad = 0
+    # (see docs)
+    segs, procs = W.parse_program("module geo = def cap(x:ENTITY) = relate(x, france, capital_of)")
+    bad += int("geo.cap" not in procs)
+    st = W.base_state(); st["nodes"]["paris"] = ("ENTITY", "hyp")
+    s, _, err = W.ev(("call", "geo.cap", "paris"), st, "X", procs)
+    bad += int(err is not None or ("paris", "france", "capital_of", "hyp") not in s["edges"])
+    # Intersect / antijoin.
+    stj = W.base_state(); stj["nodes"].update({"paris": ("ENTITY", "hyp"), "lyon": ("ENTITY", "conf")})
+    stj["edges"] = {("paris", "france", "capital_of", "hyp"), ("lyon", "france", "capital_of", "conf")}
+    qh = ("select", ("typed", "status", "hyp"))
+    qp = ("project", ("join", ("typed", "rel", "capital_of")), "0")
+    bad += int(W.eval_query(("intersect", qh, qp), stj) != ["paris"])
+    bad += int(W.eval_query(("antijoin", ("join", ("typed", "rel", "capital_of")),
+                             ("join", ("typed", "rel", "capital_of"), ("typed", "status", "hyp"))), stj)
+               != [("lyon", "france")])
+    # (see docs)
+    _, rep, err = W.ev(("migrate_dryrun", "v2"), W.base_state(), "X")
+    bad += int(err is not None or not rep.get("valid"))
+    # (see docs)
+    r = subprocess.run([sys.executable, str(HERE / "src" / "werden.py"),
+                        "--event-stream", str(HERE / "examples" / "country_capital.werden")],
+                       capture_output=True, text=True, encoding="utf-8", timeout=60)
+    bad += int(r.returncode != 0 or "visual_hint" not in r.stdout or "event_type" not in r.stdout)
+    # (see docs)
+    spec_g = importlib.util.spec_from_file_location("werden_gui3", HERE / "src" / "workbench_gui.py")
+    G = importlib.util.module_from_spec(spec_g); spec_g.loader.exec_module(G)
+    s3 = W.run_segments([("C", ("hyp", "rome", "ENTITY")), ("C", ("retract_hyp", "rome"))],
+                        {}, W.base_state())
+    evs = G.live_events(s3)
+    bad += int(not evs or evs[-1]["event_type"] != "DEJAVU_MATCH" or not evs[-1]["seen_before"])
+    print(f"[{'ok' if bad == 0 else 'FAIL'}] Typed procs/modules, intersect/antijoin, dry-run, live stream: mismatches {bad}")
+    return bad
+
+
 def main():
     bad = 0
     bad += check_replay_snapshot()
@@ -739,6 +775,7 @@ def main():
     bad += check_canvas_sip_hardened()
     bad += check_final_extensions()
     bad += check_tls_sip_subprocess()
+    bad += check_v3_extensions()
     print("RESULT:", "WERDEN v2 runtime confirmed" if bad == 0 else f"MISMATCHES {bad}")
     return 0 if bad == 0 else 1
 
