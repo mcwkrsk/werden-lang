@@ -7,13 +7,9 @@
 - embedding section lemmas: injective `φ`, surjective `ψ`, transitivity by composition;
 - mode grades (Expressive/Cognitive/Executable) and admission monotonicity skeleton.
 
-Status honesty: the file contains definitions, abstract lemmas proved from the
-section equation, and `decide`-checked finite witnesses where stated. It is a
-kernel-checkable companion to the paper appendix and the exhaustive Python
+Status: kernel-checked with Lean 4.37.1 (`lean lean/Werden.lean` exits 0, no
+errors). `#print axioms` shows `injective_of_section` and `embedding_trans`
+depend on no axioms; finite `decide` witnesses may depend on `propext` only.
+This is a companion to the paper appendix and the exhaustive Python
 finite-model tests, not a full Mathlib formalization of matrix rank/kernel
-theory. Elaboration requires a Lean toolchain (`lean`/`lake`), which is not
-installed in the current environment; run:
-
-```powershell
-lean lean/Werden.lean
-```
+theory (that remains future work).
